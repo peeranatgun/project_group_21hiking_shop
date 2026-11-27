@@ -11,8 +11,32 @@
     <div v-else class="row g-5">
       <div class="col-md-6">
         <div class="ratio ratio-1x1 bg-sand rounded-3 overflow-hidden">
-          <img v-if="img(product.image)" :src="img(product.image)" :alt="product.name" class="object-fit-cover" />
+          <img
+            v-if="activeImageUrl"
+            :src="activeImageUrl"
+            :alt="product.name"
+            class="object-fit-cover"
+          />
           <div v-else class="d-flex align-items-center justify-content-center text-muted">ไม่มีรูป</div>
+        </div>
+
+        <!-- แถบ Thumbnail เลือกดูรูปภาพหลายมุมมอง -->
+        <div v-if="gallery.length > 1" class="d-flex gap-2 mt-3 flex-wrap">
+          <button
+            v-for="(item, idx) in gallery"
+            :key="`${item}-${idx}`"
+            type="button"
+            class="p-0 border rounded-2 overflow-hidden bg-light"
+            :class="activeIndex === idx ? 'border-dark border-2' : 'border-secondary-subtle opacity-75'"
+            style="width: 72px; height: 72px"
+            @click="activeIndex = idx"
+          >
+            <img
+              :src="img(item)"
+              :alt="`${product.name} ${idx + 1}`"
+              class="w-100 h-100 object-fit-cover"
+            />
+          </button>
         </div>
       </div>
 
@@ -78,13 +102,14 @@
 
 <script>
 import api from '../api'
-import { formatPrice, imageUrl } from '../utils'
+import { formatPrice, imageUrl, productImages } from '../utils'
 
 export default {
   name: 'ProductDetailView',
   data() {
     return {
       product: {},
+      activeIndex: 0,
       size: '',
       qty: 1,
       added: false,
@@ -106,27 +131,50 @@ export default {
     sizes() {
       return (this.product.sizes || '').split(',').map((s) => s.trim()).filter(Boolean)
     },
+    gallery() {
+      const imgs = productImages(this.product)
+      if (imgs.length) return imgs
+      return this.product.image ? [this.product.image] : []
+    },
+    activeImageUrl() {
+      const current = this.gallery[this.activeIndex] || this.gallery[0] || this.product.image
+      return this.img(current)
+    },
   },
-  async created() {
-    try {
-      const { data } = await api.get('/products/index.php', { params: { id: this.$route.params.id } })
-      this.product = data
-      this.size = this.sizes[0] || ''
-    } catch (e) {
-      this.error = e.response?.data?.error || 'โหลดสินค้าไม่สำเร็จ'
-    } finally {
-      this.loading = false
-    }
+  watch: {
+    '$route.params.id': {
+      immediate: true,
+      handler(newId) {
+        if (newId) this.loadProduct(newId)
+      },
+    },
   },
   methods: {
     price: formatPrice,
     img: imageUrl,
+    async loadProduct(id) {
+      this.loading = true
+      this.error = ''
+      this.activeIndex = 0
+      this.qty = 1
+      this.added = false
+      try {
+        const { data } = await api.get('/products/index.php', { params: { id } })
+        this.product = data
+        this.size = this.sizes[0] || ''
+      } catch (e) {
+        this.error = e.response?.data?.error || 'โหลดสินค้าไม่สำเร็จ'
+      } finally {
+        this.loading = false
+      }
+    },
     add() {
+      const cover = this.gallery[0] || this.product.image
       this.$store.commit('addToCart', {
         product_id: this.product.id,
         name: this.product.name,
         price: Number(this.product.price),
-        image: this.product.image,
+        image: cover,
         size: this.size,
         quantity: this.qty,
         stock: this.product.stock,

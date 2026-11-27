@@ -21,9 +21,18 @@
     <div v-else class="row g-4">
       <div class="col-6 col-md-4 col-lg-3" v-for="p in filtered" :key="p.id">
         <router-link :to="`/products/${p.id}`" class="text-decoration-none text-dark">
-          <div class="card product-card h-100">
-            <div class="ratio ratio-1x1">
-              <img v-if="img(p.image)" :src="img(p.image)" :alt="p.name" class="object-fit-cover" />
+          <div
+            class="card product-card h-100"
+            @mouseenter="startSlideshow(p)"
+            @mouseleave="stopSlideshow(p.id)"
+          >
+            <div class="ratio ratio-1x1 position-relative overflow-hidden">
+              <img
+                v-if="currentImg(p) && !brokenIds[p.id]"
+                :src="currentImg(p)"
+                :alt="p.name"
+                @error="onImgError(p.id)"
+              />
               <div v-else class="d-flex align-items-center justify-content-center text-muted small">
                 ไม่มีรูป
               </div>
@@ -45,12 +54,21 @@
 
 <script>
 import api from '../api'
-import { formatPrice, imageUrl } from '../utils'
+import { formatPrice, imageUrl, productImages } from '../utils'
 
 export default {
   name: 'ProductsView',
   data() {
-    return { products: [], q: '', category: '', loading: true, error: '' }
+    return {
+      products: [],
+      q: '',
+      category: '',
+      loading: true,
+      error: '',
+      slideIndex: {},
+      slideTimers: {},
+      brokenIds: {},
+    }
   },
   computed: {
     categories() {
@@ -75,6 +93,51 @@ export default {
       this.loading = false
     }
   },
-  methods: { price: formatPrice, img: imageUrl },
+  beforeUnmount() {
+    this.clearAllTimers()
+  },
+  destroyed() {
+    this.clearAllTimers()
+  },
+  methods: {
+    price: formatPrice,
+    img: imageUrl,
+    gallery: productImages,
+    currentImg(p) {
+      const imgs = this.gallery(p)
+      if (!imgs.length) return this.img(p.image)
+      const idx = this.slideIndex[p.id] || 0
+      return this.img(imgs[idx % imgs.length])
+    },
+    startSlideshow(p) {
+      const imgs = this.gallery(p)
+      if (imgs.length <= 1) return
+      this.stopSlideshow(p.id)
+      let idx = 1
+      this.slideIndex = { ...this.slideIndex, [p.id]: idx }
+      this.slideTimers[p.id] = setInterval(() => {
+        idx = (idx + 1) % imgs.length
+        this.slideIndex = { ...this.slideIndex, [p.id]: idx }
+      }, 900)
+    },
+    stopSlideshow(id) {
+      if (this.slideTimers[id]) {
+        clearInterval(this.slideTimers[id])
+        delete this.slideTimers[id]
+      }
+      if (this.slideIndex[id]) {
+        this.slideIndex = { ...this.slideIndex, [id]: 0 }
+      }
+    },
+    clearAllTimers() {
+      Object.keys(this.slideTimers).forEach((id) => {
+        clearInterval(this.slideTimers[id])
+      })
+      this.slideTimers = {}
+    },
+    onImgError(id) {
+      this.brokenIds = { ...this.brokenIds, [id]: true }
+    },
+  },
 }
 </script>

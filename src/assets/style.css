@@ -108,9 +108,50 @@ a { color: var(--green); }
 
 /* ===== การ์ดสินค้า ===== */
 .product-card { border: 0; background: transparent; }
-.product-card .ratio { border-radius: 0.75rem; overflow: hidden; background: var(--sand) !important; }
-.product-card img { transition: transform 0.4s ease; }
-.product-card:hover img { transform: scale(1.04); }
+.product-card .ratio {
+  border-radius: 0.75rem;
+  overflow: hidden;
+  background: var(--sand) !important;
+}
+.product-card .ratio > img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  z-index: 1;
+  filter: none !important;
+  backdrop-filter: none !important;
+  transition: transform 0.4s ease;
+}
+.product-card:hover .ratio > img {
+  transform: scale(1.04);
+  filter: none !important;
+}
+.product-card .ratio .badge {
+  z-index: 2;
+}
+
+/* สี่เหลี่ยมเล็ก ๆ มุมขวาบนเมื่อเลื่อนเมาส์ชี้ */
+.product-card .img-count-tag {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  z-index: 5;
+  padding: 0.12rem 0.32rem;
+  border-radius: 0.2rem;
+  background: rgba(31, 36, 33, 0.82) !important;
+  color: #ffffff !important;
+  font-size: 0.65rem;
+  font-weight: 600;
+  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  filter: none !important;
+  backdrop-filter: none !important;
+  pointer-events: none;
+}
 
 /* ===== หน้ารายละเอียดสินค้า ===== */
 .bg-sand { background: var(--sand); }

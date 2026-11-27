@@ -18,7 +18,15 @@
         </div>
         <div class="col-md-4">
           <label class="form-label small">หมวดหมู่</label>
-          <input v-model.trim="form.category" class="form-control" />
+          <input
+            v-model.trim="form.category"
+            list="category-options"
+            class="form-control"
+            placeholder="เลือกหรือพิมพ์หมวดหมู่..."
+          />
+          <datalist id="category-options">
+            <option v-for="c in existingCategories" :key="c" :value="c"></option>
+          </datalist>
         </div>
         <div class="col-12">
           <label class="form-label small">รายละเอียด</label>
@@ -37,11 +45,48 @@
           <input v-model.trim="form.sizes" class="form-control" placeholder="S,M,L,XL" />
         </div>
         <div class="col-12">
-          <label class="form-label small">รูปสินค้า (JPG, PNG, WEBP ไม่เกิน 3MB)</label>
-          <input type="file" accept="image/jpeg,image/png,image/webp" class="form-control" @change="onFile" />
-          <div v-if="uploading" class="small text-muted mt-1">กำลังอัปโหลด...</div>
-          <img v-if="img(form.image)" :src="img(form.image)" alt="" class="mt-2 rounded"
-               style="height: 90px; width: 90px; object-fit: cover" />
+          <label class="form-label small">รูปสินค้า (เลือกได้หลายรูป · JPG, PNG, WEBP ไม่เกิน 3MB ต่อไฟล์)</label>
+          <input
+            ref="fileInput"
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            class="form-control"
+            @change="onFile"
+          />
+          <div v-if="uploading" class="small text-muted mt-1">กำลังอัปโหลดรูปภาพ...</div>
+
+          <div v-if="form.images && form.images.length" class="d-flex flex-wrap gap-2 mt-3">
+            <div
+              v-for="(item, idx) in form.images"
+              :key="idx"
+              class="position-relative border rounded bg-light"
+              style="width: 96px; height: 96px; overflow: hidden"
+            >
+              <img
+                :src="img(item)"
+                alt=""
+                class="w-100 h-100"
+                style="object-fit: cover"
+              />
+              <span
+                v-if="idx === 0"
+                class="badge bg-dark position-absolute bottom-0 start-0 rounded-0"
+                style="font-size: 10px"
+              >
+                รูปหลัก
+              </span>
+              <button
+                type="button"
+                class="btn btn-danger btn-sm position-absolute top-0 end-0 p-0 d-flex align-items-center justify-content-center"
+                style="width: 20px; height: 20px; font-size: 12px; line-height: 1"
+                title="ลบรูปนี้"
+                @click="removeImage(idx)"
+              >
+                &times;
+              </button>
+            </div>
+          </div>
         </div>
       </div>
       <div class="mt-4 d-flex gap-2">
@@ -60,9 +105,9 @@
           </thead>
           <tbody>
             <tr v-for="p in products" :key="p.id">
-              <td style="width: 64px">
-                <div class="bg-light rounded" style="width: 48px; height: 48px; overflow: hidden">
-                  <img v-if="img(p.image)" :src="img(p.image)" alt="" class="w-100 h-100" style="object-fit: cover" />
+              <td style="width: 68px">
+                <div class="position-relative bg-light rounded" style="width: 48px; height: 48px; overflow: hidden">
+                  <img v-if="coverImg(p)" :src="img(coverImg(p))" alt="" class="w-100 h-100" style="object-fit: cover" />
                 </div>
               </td>
               <td>
@@ -90,7 +135,35 @@
 import api from '../api'
 import { formatPrice, imageUrl } from '../utils'
 
-const empty = () => ({ name: '', description: '', price: '', stock: 0, sizes: 'S,M,L,XL', category: '', image: '' })
+const empty = () => ({
+  name: '',
+  description: '',
+  price: '',
+  stock: 0,
+  sizes: 'S,M,L,XL',
+  category: '',
+  image: '',
+  images: [],
+})
+
+function parseImages(raw) {
+  if (!raw) return []
+  if (Array.isArray(raw)) return raw.filter(Boolean)
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim()
+    if (!trimmed) return []
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed)
+        if (Array.isArray(parsed)) return parsed.filter(Boolean)
+      } catch (_) {
+        // หาก parse ไม่สำเร็จ ให้ถือว่าเป็น path เดี่ยว
+      }
+    }
+    return [trimmed]
+  }
+  return []
+}
 
 export default {
   name: 'AdminProducts',
@@ -100,10 +173,29 @@ export default {
       loading: true, saving: false, uploading: false, error: '', msg: '',
     }
   },
+  computed: {
+    existingCategories() {
+      const defaults = ['แจ็คเก็ต', 'เสื้อแขนยาว', 'เสื้อแขนสั้น', 'กางเกงเดินป่า', 'อุปกรณ์เดินป่า']
+      const fromDb = this.products.map((p) => (p.category || '').trim()).filter(Boolean)
+      return [...new Set([...fromDb, ...defaults])]
+    },
+  },
   created() { this.load() },
   methods: {
     price: formatPrice,
     img: imageUrl,
+    productImages(p) {
+      if (Array.isArray(p.images) && p.images.length) return p.images
+      return parseImages(p.image)
+    },
+    coverImg(p) {
+      const imgs = this.productImages(p)
+      return imgs[0] || ''
+    },
+    syncCover() {
+      if (!this.form) return
+      this.form.image = (this.form.images && this.form.images[0]) || ''
+    },
     async load() {
       try {
         const { data } = await api.get('/products/index.php')
@@ -120,35 +212,56 @@ export default {
       this.error = this.msg = ''
     },
     edit(p) {
+      const imgs = this.productImages(p)
       this.editingId = p.id
-      this.form = { ...p }
+      this.form = {
+        ...p,
+        images: [...imgs],
+        image: imgs[0] || '',
+      }
       this.error = this.msg = ''
       window.scrollTo({ top: 0, behavior: 'smooth' })
     },
+    removeImage(index) {
+      if (!this.form || !Array.isArray(this.form.images)) return
+      this.form.images.splice(index, 1)
+      this.syncCover()
+    },
     async onFile(e) {
-      const file = e.target.files[0]
-      if (!file) return
+      const files = Array.from(e.target.files || [])
+      if (!files.length) return
       this.error = ''
       this.uploading = true
       try {
         const fd = new FormData()
-        fd.append('image', file)
+        files.forEach((file) => fd.append('images[]', file))
         const { data } = await api.post('/upload.php', fd)
-        this.form.image = data.url
+        const uploaded = Array.isArray(data.paths) && data.paths.length
+          ? data.paths
+          : (Array.isArray(data.urls) && data.urls.length ? data.urls : (data.url ? [data.url] : []))
+        this.form.images = [...(this.form.images || []), ...uploaded]
+        this.syncCover()
       } catch (err) {
         this.error = err.response?.data?.error || 'อัปโหลดรูปไม่สำเร็จ'
       } finally {
         this.uploading = false
+        if (this.$refs.fileInput) this.$refs.fileInput.value = ''
       }
     },
     async save() {
       this.error = this.msg = ''
       this.saving = true
       try {
+        const imgs = this.form.images || []
+        const payload = {
+          ...this.form,
+          images: imgs,
+          image: imgs[0] || null,
+        }
         if (this.editingId) {
-          await api.put('/products/index.php', this.form, { params: { id: this.editingId } })
+          await api.put('/products/index.php', payload, { params: { id: this.editingId } })
         } else {
-          await api.post('/products/index.php', this.form)
+          await api.post('/products/index.php', payload)
         }
         this.msg = this.editingId ? 'แก้ไขสินค้าแล้ว' : 'เพิ่มสินค้าแล้ว'
         this.form = null
